@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>小庚剑阵 · Xiao Geng Sword Array · 3D电脑桌面</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  html,body { width:100%; height:100%; overflow:hidden; background:#04070d; }
+  body { font-family:"Microsoft YaHei","PingFang SC","Noto Sans SC",sans-serif; color:#e8f4e8; }
+  #scene { position:fixed; inset:0; display:block; cursor:pointer; }
+  .hud { position:fixed; z-index:5; pointer-events:none; text-shadow:0 2px 14px rgba(0,0,0,.85); }
+  #titleBox { top:26px; left:0; right:0; text-align:center; }
+  #titleBox h1 { font-size:clamp(30px,4.6vw,54px); letter-spacing:.42em; text-indent:.42em; font-weight:700;
+    color:#f3e9c8; text-shadow:0 0 22px rgba(240,210,120,.55),0 2px 14px rgba(0,0,0,.9); }
+  #titleBox .en { margin-top:6px; font-size:clamp(12px,1.5vw,17px); letter-spacing:.34em; text-indent:.34em; color:#bfe6c9; }
+  #titleBox .tag { margin-top:8px; display:inline-block; padding:3px 14px; border:1px solid rgba(190,230,200,.45);
+    border-radius:999px; font-size:13px; letter-spacing:.3em; text-indent:.3em; color:#dff3e2;
+    background:rgba(8,20,14,.45); }
+  #formationName { bottom:96px; left:0; right:0; text-align:center; font-size:clamp(20px,2.6vw,30px);
+    letter-spacing:.5em; text-indent:.5em; color:#ffe9a8; text-shadow:0 0 18px rgba(255,215,110,.6),0 2px 12px #000; }
+  #controls { bottom:24px; left:0; right:0; display:flex; flex-direction:column; align-items:center; gap:10px; }
+  #buttons { display:flex; gap:10px; pointer-events:auto; }
+  #buttons button { font:inherit; font-size:15px; letter-spacing:.18em; padding:8px 20px 8px 24px; cursor:pointer;
+    color:#dcefe0; background:rgba(10,26,18,.62); border:1px solid rgba(170,225,185,.4); border-radius:999px;
+    transition:all .25s; }
+  #buttons button:hover { background:rgba(28,60,40,.8); }
+  #buttons button.active { color:#1a1405; background:linear-gradient(180deg,#ffe9a8,#e8c96a);
+    border-color:#ffe9a8; box-shadow:0 0 18px rgba(255,220,130,.55); font-weight:700; }
+  #hint { font-size:13px; letter-spacing:.14em; color:rgba(220,240,225,.78); }
+  #autoBadge { position:fixed; top:26px; right:30px; z-index:5; font-size:13px; letter-spacing:.2em;
+    color:#ffe9a8; opacity:0; transition:opacity .3s; pointer-events:none; text-shadow:0 2px 10px #000; }
+</style>
+</head>
+<body>
+<canvas id="scene"></canvas>
+
+<div class="hud" id="titleBox">
+  <h1>小庚剑阵</h1>
+  <div class="en">Xiao Geng Sword Array</div>
+  <div class="tag">3D电脑桌面</div>
+</div>
+
+<div id="autoBadge">自动轮换中</div>
+<div class="hud" id="formationName">小庚剑阵</div>
+
+<div class="hud" id="controls">
+  <div id="buttons">
+    <button data-f="0">1 游龙</button>
+    <button data-f="1">2 护盾</button>
+    <button data-f="2">3 莲花</button>
+    <button data-f="3" class="active">4 小庚剑阵</button>
+  </div>
+  <div id="hint">鼠标移动旋转视角 · 点击画面 / 按键 1-4 切换阵型 · 空格自动轮换 · F 全屏</div>
+</div>
+
+<script>
+"use strict";
+/* 小庚剑阵 Xiao Geng Sword Array — 3D电脑桌面
+   原创实现：纯 Canvas 2D + 手写 3D 投影，零依赖，离线可用。 */
+
+var canvas = document.getElementById("scene");
+var ctx = canvas.getContext("2d");
+var W = 0, H = 0, DPR = 1;
+
+function resize() {
+  DPR = Math.min(window.devicePixelRatio || 1, 2);
+  W = window.innerWidth; H = window.innerHeight;
+  canvas.width = Math.round(W * DPR);
+  canvas.height = Math.round(H * DPR);
+  canvas.style.width = W + "px";
+  canvas.style.height = H + "px";
+}
+window.addEventListener("resize", resize);
+resize();
+
+/* ---------- 阵型定义：每把剑在各阵型中的目标位置与朝向 ---------- */
+var COUNT = 760;
+var FORMATIONS = ["游龙", "护盾", "莲花", "小庚剑阵"];
+var GOLDEN = Math.PI * (3 - Math.sqrt(5));
+
+function formationPoint(f, i, n) {
+  var t = i / n;                 // 0..1
+  var a = i * GOLDEN;            // 黄金角螺旋
+  var x, y, z, dx, dy, dz;
+  if (f === 0) {                 /* 游龙：沿正弦脊线盘旋的长龙 */
+    var s = t * 2 - 1;                       // -1..1 沿龙身
+    var spineY = Math.sin(s * 2.6) * 0.55;
+    var spineZ = Math.cos(s * 2.1) * 0.45;
+    var radius = 0.16 + 0.30 * Math.sin(Math.PI * t);   // 中段粗、两端细
+    var ang = a + s * 7.0;
+    x = s * 2.15;
+    y = spineY + Math.cos(ang) * radius;
+    z = spineZ + Math.sin(ang) * radius;
+    dx = 1; dy = Math.cos(s * 2.6) * 0.7; dz = -Math.sin(s * 2.1) * 0.5; // 沿龙身方向
+  } else if (f === 1) {          /* 护盾：朝向观者的球面盾墙 */
+    var r = Math.sqrt(t) * 1.55;
+    var th = a * 3.0;
+    x = Math.cos(th) * r;
+    y = Math.sin(th) * r * 0.92;
+    z = Math.sqrt(Math.max(0, 2.6 - r * r)) - 0.9;      // 球冠隆起
+    dx = x * 0.35; dy = y * 0.35; dz = 1;               // 剑尖朝外
+  } else if (f === 2) {          /* 莲花：多层花瓣环抱 */
+    var layer = Math.floor(t * 5);                      // 5 层花瓣
+    var lt = (t * 5) % 1;
+    var petal = Math.floor(lt * 9);                     // 每层 9 瓣
+    var pt = (lt * 9) % 1;
+    var baseAng = (petal / 9) * Math.PI * 2 + layer * 0.35;
+    var open = 0.35 + layer * 0.24;                     // 外层更张开
+    var reach = 0.35 + pt * (0.75 + layer * 0.30);
+    var lift = Math.sin(pt * Math.PI) * 0.55 - pt * open * 0.9 + layer * 0.10;
+    x = Math.cos(baseAng) * reach * 1.35;
+    z = Math.sin(baseAng) * reach * 1.35;
+    y = lift - 0.35;
+    dx = Math.cos(baseAng); dz = Math.sin(baseAng); dy = 0.9 - pt * 1.4;
+  } else {                       /* 小庚剑阵：同心剑环 + 放射剑列 + 中央剑轮 */
+    if (t < 0.62) {              // 同心环，剑尖朝外
+      var ring = Math.floor(Math.sqrt(t / 0.62) * 7);
+      var rr = 0.35 + ring * 0.26;
+      var aa = a * 2.0 + ring * 0.5;
+      x = Math.cos(aa) * rr; y = Math.sin(aa) * rr; z = Math.sin(aa * 3 + ring) * 0.10;
+      dx = Math.cos(aa); dy = Math.sin(aa); dz = 0.15;
+    } else if (t < 0.86) {       // 放射列
+      var spoke = Math.floor(((t - 0.62) / 0.24) * 24);
+      var st = (((t - 0.62) / 0.24) * 24) % 1;
+      var sa = (spoke / 24) * Math.PI * 2;
+      var sr = 0.5 + st * 1.75;
+      x = Math.cos(sa) * sr; y = Math.sin(sa) * sr; z = -0.25 - st * 0.3;
+      dx = Math.cos(sa); dy = Math.sin(sa); dz = 0;
+    } else {                     // 中央竖立剑轮
+      var ct = (t - 0.86) / 0.14;
+      var ca = ct * Math.PI * 2 * 6;
+      var cr = 0.16 + 0.34 * Math.abs(Math.sin(ct * Math.PI * 3));
+      x = Math.cos(ca) * cr; z = Math.sin(ca) * cr; y = (ct - 0.5) * 1.5;
+      dx = Math.cos(ca); dz = Math.sin(ca); dy = 0.25;
+    }
+  }
+  var len = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1;
+  return { x: x, y: y, z: z, dx: dx / len, dy: dy / len, dz: dz / len };
+}
+
+/* ---------- 剑群状态 ---------- */
+var swords = [];
+for (var i = 0; i < COUNT; i++) {
+  var huePick = (i * 37) % 100;
+  swords.push({
+    pos: { x: 0, y: 0, z: 0 }, dir: { x: 0, y: 1, z: 0 },
+    target: null, phase: (i % 97) / 97 * Math.PI * 2,
+    size: 0.75 + ((i * 53) % 50) / 100,
+    color: huePick < 62 ? "150,255,190" : (huePick < 88 ? "255,226,150" : "170,230,255")
+  });
+}
+
+var current = 3;
+function setFormation(f) {
+  current = ((f % 4) + 4) % 4;
+  for (var k = 0; k < COUNT; k++) swords[k].target = formationPoint(current, k, COUNT);
+  document.getElementById("formationName").textContent = FORMATIONS[current];
+  var btns = document.querySelectorAll("#buttons button");
+  for (var b = 0; b < btns.length; b++)
+    btns[b].classList.toggle("active", Number(btns[b].getAttribute("data-f")) === current);
+}
+setFormation(3);
+for (var s0 = 0; s0 < COUNT; s0++) {   // 开场从散开状态汇聚
+  swords[s0].pos.x = (Math.sin(s0 * 12.9898) * 43758.5453 % 1) * 4;
+  swords[s0].pos.y = (Math.sin(s0 * 78.233) * 12543.21 % 1) * 3;
+  swords[s0].pos.z = (Math.sin(s0 * 39.425) * 9876.54 % 1) * 3;
+}
+
+/* ---------- 视角与交互 ---------- */
+var yaw = 0.4, pitch = -0.18, targetYaw = 0.4, targetPitch = -0.18;
+var autoRotate = true, autoCycle = false, lastCycle = 0;
+
+window.addEventListener("mousemove", function (e) {
+  targetYaw = (e.clientX / W - 0.5) * 2.4;
+  targetPitch = (e.clientY / H - 0.5) * 1.3 - 0.1;
+  autoRotate = false;
+});
+canvas.addEventListener("click", function () { setFormation(current + 1); });
+var buttons = document.querySelectorAll("#buttons button");
+for (var bi = 0; bi < buttons.length; bi++) {
+  buttons[bi].addEventListener("click", function (e) {
+    e.stopPropagation();
+    setFormation(Number(this.getAttribute("data-f")));
+  });
+}
+window.addEventListener("keydown", function (e) {
+  if (e.key >= "1" && e.key <= "4") setFormation(Number(e.key) - 1);
+  else if (e.key === " ") {
+    e.preventDefault();
+    autoCycle = !autoCycle;
+    lastCycle = performance.now();
+    document.getElementById("autoBadge").style.opacity = autoCycle ? "1" : "0";
+  } else if (e.key === "f" || e.key === "F") {
+    if (document.fullscreenElement) document.exitFullscreen();
+    else document.documentElement.requestFullscreen();
+  }
+});
+
+/* ---------- 背景星尘 ---------- */
+var stars = [];
+for (var si = 0; si < 220; si++) {
+  stars.push({ x: Math.random(), y: Math.random(), r: Math.random() * 1.4 + 0.3,
+               tw: Math.random() * Math.PI * 2 });
+}
+
+/* ---------- 渲染 ---------- */
+function rotate(p, cy, sy, cp, sp) {
+  var x1 = p.x * cy + p.z * sy;
+  var z1 = -p.x * sy + p.z * cy;
+  var y2 = p.y * cp - z1 * sp;
+  var z2 = p.y * sp + z1 * cp;
+  return { x: x1, y: y2, z: z2 };
+}
+
+function drawSword(sx, sy, angle, len, color, alpha) {
+  var ux = Math.cos(angle), uy = Math.sin(angle);
+  var px = -uy, py = ux;                       // 垂直方向
+  var tipX = sx + ux * len, tipY = sy + uy * len;
+  var baseX = sx - ux * len * 0.55, baseY = sy - uy * len * 0.55;
+  var w = Math.max(1, len * 0.10);
+  ctx.beginPath();                             // 剑身
+  ctx.moveTo(tipX, tipY);
+  ctx.lineTo(sx + px * w, sy + py * w);
+  ctx.lineTo(sx - px * w, sy - py * w);
+  ctx.closePath();
+  ctx.fillStyle = "rgba(" + color + "," + alpha + ")";
+  ctx.fill();
+  ctx.beginPath();                             // 剑格 + 剑柄
+  ctx.moveTo(sx - ux * len * 0.08 + px * w * 1.9, sy - uy * len * 0.08 + py * w * 1.9);
+  ctx.lineTo(sx - ux * len * 0.08 - px * w * 1.9, sy - uy * len * 0.08 - py * w * 1.9);
+  ctx.moveTo(sx - ux * len * 0.08, sy - uy * len * 0.08);
+  ctx.lineTo(baseX, baseY);
+  ctx.strokeStyle = "rgba(255,232,170," + Math.min(1, alpha + 0.15) + ")";
+  ctx.lineWidth = Math.max(1, len * 0.07);
+  ctx.stroke();
+  ctx.beginPath();                             // 剑首光点
+  ctx.arc(baseX, baseY, Math.max(1, len * 0.09), 0, Math.PI * 2);
+  ctx.fillStyle = "rgba(255,240,190," + alpha + ")";
+  ctx.fill();
+}
+
+var startTime = performance.now();
+function frame(now) {
+  var t = (now - startTime) / 1000;
+  if (autoCycle && now - lastCycle > 4200) { lastCycle = now; setFormation(current + 1); }
+  if (autoRotate) targetYaw = 0.4 + Math.sin(t * 0.16) * 0.85;
+  yaw += (targetYaw - yaw) * 0.045;
+  pitch += (targetPitch - pitch) * 0.045;
+  var cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
+
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  var bg = ctx.createRadialGradient(W / 2, H * 0.46, 60, W / 2, H * 0.46, Math.max(W, H) * 0.75);
+  bg.addColorStop(0, "#0a1a12");
+  bg.addColorStop(0.55, "#060d14");
+  bg.addColorStop(1, "#02040a");
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, W, H);
+
+  for (var i = 0; i < stars.length; i++) {     // 星尘
+    var st = stars[i];
+    var tw = 0.35 + 0.65 * Math.abs(Math.sin(t * 0.8 + st.tw));
+    ctx.beginPath();
+    ctx.arc(st.x * W, st.y * H, st.r, 0, Math.PI * 2);
+    ctx.fillStyle = "rgba(200,235,215," + (0.5 * tw) + ")";
+    ctx.fill();
+  }
+
+  var scale = Math.min(W, H) * 0.215;
+  var cx = W / 2, cyy = H * 0.50;
+  var projected = [];
+
+  for (var k = 0; k < COUNT; k++) {
+    var sw = swords[k], tg = sw.target;
+    var ease = 0.055;
+    sw.pos.x += (tg.x - sw.pos.x) * ease;
+    sw.pos.y += (tg.y - sw.pos.y) * ease;
+    sw.pos.z += (tg.z - sw.pos.z) * ease;
+    sw.dir.x += (tg.dx - sw.dir.x) * ease;
+    sw.dir.y += (tg.dy - sw.dir.y) * ease;
+    sw.dir.z += (tg.dz - sw.dir.z) * ease;
+
+    var bob = Math.sin(t * 1.6 + sw.phase) * 0.035;
+    var p = rotate({ x: sw.pos.x, y: sw.pos.y + bob, z: sw.pos.z }, cy, sy, cp, sp);
+    var d = rotate(sw.dir, cy, sy, cp, sp);
+    var persp = 3.6 / (3.6 + p.z);
+    projected.push({
+      sx: cx + p.x * scale * persp,
+      sy: cyy - p.y * scale * persp,
+      angle: Math.atan2(-d.y, d.x),
+      len: 26 * sw.size * persp * (scale / 260),
+      z: p.z, color: sw.color,
+      alpha: Math.max(0.18, Math.min(0.95, 0.75 - p.z * 0.22))
+    });
+  }
+  projected.sort(function (a, b) { return b.z - a.z; });
+
+  ctx.globalCompositeOperation = "lighter";
+  for (var j = 0; j < projected.length; j++) {
+    var q = projected[j];
+    ctx.beginPath();                           // 光晕
+    ctx.arc(q.sx, q.sy, q.len * 0.85, 0, Math.PI * 2);
+    ctx.fillStyle = "rgba(" + q.color + "," + (q.alpha * 0.10) + ")";
+    ctx.fill();
+    drawSword(q.sx, q.sy, q.angle, q.len, q.color, q.alpha);
+  }
+  ctx.globalCompositeOperation = "source-over";
+
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
